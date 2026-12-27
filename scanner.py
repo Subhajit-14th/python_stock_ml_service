@@ -36,7 +36,7 @@ FALLBACK_UNIVERSE = [
     "POWERGRID.NS", "TATASTEEL.NS", "ADANIENT.NS", "ADANIPORTS.NS", "ONGC.NS",
     "COALINDIA.NS", "JSWSTEEL.NS", "M&M.NS", "HINDALCO.NS", "TECHM.NS",
     "DRREDDY.NS", "CIPLA.NS", "ULTRACEMCO.NS", "GRASIM.NS", "NESTLEIND.NS",
-    "TRENT.NS", "BEL.NS", "HAL.NS", "TATAPOWER.NS", "ZOMATO.NS",
+    "TRENT.NS", "BEL.NS", "HAL.NS", "TATAPOWER.NS", "ETERNAL.NS",
 ]
 
 UNIVERSE_FILE = "universe_under_500.json"
@@ -115,7 +115,7 @@ def score_stock(ticker: str, nifty_ret_1d: float, max_price: float = 500.0) -> d
         if len(train_df) < 80:
             return None
 
-        # Quick ML Probability (XGB + RF)
+        # Quick ML Probability (XGB + RF) — single-thread for Render 512MB RAM safety
         X, y = train_df[features], train_df["TARGET"]
         xgb = XGBClassifier(
             n_estimators=60,
@@ -123,8 +123,14 @@ def score_stock(ticker: str, nifty_ret_1d: float, max_price: float = 500.0) -> d
             learning_rate=0.05,
             eval_metric="logloss",
             random_state=42,
+            n_jobs=1,
         )
-        rf = RandomForestClassifier(n_estimators=60, max_depth=4, random_state=42)
+        rf = RandomForestClassifier(
+            n_estimators=60,
+            max_depth=4,
+            random_state=42,
+            n_jobs=1,
+        )
         xgb.fit(X, y)
         rf.fit(X, y)
 
@@ -222,7 +228,8 @@ def scan_top():
 
         results = []
         skipped = []
-        with ThreadPoolExecutor(max_workers=8) as executor:
+        # Render 512MB RAM free tier-e memory spike erate max_workers=3
+        with ThreadPoolExecutor(max_workers=3) as executor:
             futures = {
                 executor.submit(score_stock, ticker, nifty_ret_1d, max_price): ticker
                 for ticker in universe
