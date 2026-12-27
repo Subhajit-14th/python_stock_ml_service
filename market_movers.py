@@ -5,12 +5,19 @@ from nse import NSE
 
 movers_bp = Blueprint("market_movers", __name__)
 
-# Local folder-e cookie/session cache rakhbe
-nse = NSE(download_folder=Path(__file__).parent)
+# Lazy client: import-er somoy run hobe na, shudhu API call hole toiri hobe
+_nse_client = None
 
 # In-memory cache (60 seconds) — NSE rate-limit erate
 _cache = {}
 CACHE_TTL_SECONDS = 60
+
+
+def _get_nse():
+    global _nse_client
+    if _nse_client is None:
+        _nse_client = NSE(download_folder=Path(__file__).parent)
+    return _nse_client
 
 
 def _first_present(row: dict, *keys):
@@ -34,7 +41,7 @@ def get_index_data(index_name: str = "NIFTY 500"):
     if entry and (now - entry["ts"]) < CACHE_TTL_SECONDS:
         return entry["data"], True
 
-    data = nse.list_equity_stocks_by_index(index_name)
+    data = _get_nse().list_equity_stocks_by_index(index_name)
     _cache[key] = {"data": data, "ts": now}
     return data, False
 
