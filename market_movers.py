@@ -1,14 +1,13 @@
 from pathlib import Path
 import time
-from flask import Blueprint, jsonify, request
+from flask import Flask, jsonify, request
+from flask_cors import CORS
 from nse import NSE
 
-movers_bp = Blueprint("market_movers", __name__)
+app = Flask(__name__)
+CORS(app)
 
-# Lazy client: import-er somoy run hobe na, shudhu API call hole toiri hobe
 _nse_client = None
-
-# In-memory cache (60 seconds) — NSE rate-limit erate
 _cache = {}
 CACHE_TTL_SECONDS = 60
 
@@ -47,7 +46,6 @@ def get_index_data(index_name: str = "NIFTY 500"):
 
 
 def format_movers(items):
-    """Kono limit chara puro list-take clean JSON list-e convert kore."""
     if isinstance(items, dict):
         items = items.get("data", [])
     if not isinstance(items, list):
@@ -68,9 +66,13 @@ def format_movers(items):
     ]
 
 
-@movers_bp.route("/market-movers", methods=["GET"])
+@app.route("/", methods=["GET"])
+def health():
+    return jsonify({"status": "running", "service": "local_nse_movers"})
+
+
+@app.route("/market-movers", methods=["GET"])
 def market_movers():
-    """Route unchanged: kono limit chara sob Gainers ar sob Losers return kore."""
     index_name = request.args.get("index", default="NIFTY 500", type=str)
 
     try:
@@ -88,7 +90,6 @@ def market_movers():
             elif pct < 0:
                 raw_losers.append((pct, row))
 
-        # Gainers: sobtheke beshi +ve upore | Losers: sobtheke beshi -ve upore
         raw_gainers.sort(key=lambda x: x[0], reverse=True)
         raw_losers.sort(key=lambda x: x[0])
 
@@ -101,6 +102,7 @@ def market_movers():
 
         return jsonify({
             "status": "success",
+            "source": "nse_local",
             "index": index_name,
             "data_as_of": data_as_of,
             "cached": is_cached,
@@ -109,3 +111,7 @@ def market_movers():
         })
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5003, debug=True, use_reloader=False)
